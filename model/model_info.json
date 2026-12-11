@@ -1,0 +1,44 @@
+{
+  "model_version": "rf-2026-12-11",
+  "algorithm": "RandomForestClassifier",
+  "sklearn_version": "1.10.0",
+  "python_version": "3.12.3",
+  "best_params": {
+    "max_depth": 8,
+    "min_samples_leaf": 10,
+    "n_estimators": 400
+  },
+  "cv_roc_auc": 0.848,
+  "test_metrics": {
+    "roc_auc": 0.844,
+    "at_risk_cutoff": 0.3,
+    "recall_at_cutoff": 0.781,
+    "precision_at_cutoff": 0.526,
+    "f1_at_cutoff": 0.629
+  },
+  "risk_cutoffs": {
+    "low_below": 0.3,
+    "high_from": 0.6
+  },
+  "features": [
+    "gender",
+    "SeniorCitizen",
+    "Partner",
+    "Dependents",
+    "tenure",
+    "PhoneService",
+    "MultipleLines",
+    "InternetService",
+    "OnlineSecurity",
+    "OnlineBackup",
+    "DeviceProtection",
+    "TechSupport",
+    "StreamingTV",
+    "StreamingMovies",
+    "Contract",
+    "PaperlessBilling",
+    "PaymentMethod",
+    "MonthlyCharges",
+    "TotalCharges"
+  ]
+}
