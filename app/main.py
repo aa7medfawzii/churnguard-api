@@ -2,16 +2,16 @@
 
 import json
 import logging
+from collections import Counter
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import joblib
-import pandas as pd
 import sklearn
 from fastapi import FastAPI, HTTPException
 
-from app.logic import FEATURE_COLUMNS, clean_customers, explain, risk_level
-from app.schemas import Customer, Prediction
+from app.schemas import BatchPrediction, BatchRequest, Customer, Prediction
+from app.service import score_customers
 
 log = logging.getLogger("churnguard")
 logging.basicConfig(level=logging.INFO)
@@ -79,21 +79,20 @@ def predict(customer: Customer):
     if state["pipeline"] is None:
         raise HTTPException(status_code=503, detail="Model is not loaded.")
 
-    # 1. Clean exactly like in training.
-    data = clean_customers(pd.DataFrame([customer.model_dump()]))
+    return score_customers(state["pipeline"], state["info"]["model_version"], [customer])[0]
 
-    # 2. Probability of churn from the saved pipeline.
-    probability = float(state["pipeline"].predict_proba(data[FEATURE_COLUMNS])[0, 1])
 
-    # 3. Risk level + recommendations.
-    level = risk_level(probability)
-    factors, recommendations = explain(data.iloc[0].to_dict(), level)
+@app.post("/predict/batch", response_model=BatchPrediction)
+def predict_batch(batch: BatchRequest):
+    if state["pipeline"] is None:
+        raise HTTPException(status_code=503, detail="Model is not loaded.")
 
-    return Prediction(
-        customerID=customer.customerID,
-        churn_probability=round(probability, 4),
-        risk_level=level,
-        risk_factors=factors,
-        recommendations=recommendations,
-        model_version=state["info"]["model_version"],
+    predictions = score_customers(
+        state["pipeline"], state["info"]["model_version"], batch.customers
+    )
+    counts = Counter(p.risk_level for p in predictions)
+    return BatchPrediction(
+        count=len(predictions),
+        risk_summary={level: counts.get(level, 0) for level in ("Low", "Medium", "High")},
+        predictions=predictions,
     )

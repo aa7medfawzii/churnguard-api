@@ -2,7 +2,9 @@
 
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+MAX_BATCH_SIZE = 100  # most customers allowed in one /predict/batch request
 
 YesNo = Literal["Yes", "No"]
 AddOn = Literal["Yes", "No", "No internet service"]
@@ -91,3 +93,53 @@ class Prediction(BaseModel):
     risk_factors: list[str]
     recommendations: list[str]
     model_version: str
+
+
+# --- Batch ---------------------------------------------------------------------
+
+_LOW_RISK_EXAMPLE = {
+    "customerID": "demo-002", "gender": "Male", "SeniorCitizen": 0,
+    "Partner": "Yes", "Dependents": "Yes", "tenure": 60, "PhoneService": "Yes",
+    "MultipleLines": "Yes", "InternetService": "DSL", "OnlineSecurity": "Yes",
+    "OnlineBackup": "Yes", "DeviceProtection": "Yes", "TechSupport": "Yes",
+    "StreamingTV": "No", "StreamingMovies": "No", "Contract": "Two year",
+    "PaperlessBilling": "No", "PaymentMethod": "Bank transfer (automatic)",
+    "MonthlyCharges": 65.0, "TotalCharges": 3900.0,
+}
+
+
+class BatchRequest(BaseModel):
+    """A list of customers. Each one follows the exact same rules as /predict."""
+
+    customers: list[Customer] = Field(min_length=1, max_length=MAX_BATCH_SIZE)
+
+    @field_validator("customers", mode="wrap")
+    @classmethod
+    def check_size(cls, value, handler):
+        # Check the size BEFORE validating each customer, so an oversized
+        # request is rejected immediately and cheaply.
+        if isinstance(value, list):
+            if len(value) == 0:
+                raise ValueError("The customers list is empty. Send at least 1 customer.")
+            if len(value) > MAX_BATCH_SIZE:
+                raise ValueError(
+                    f"Too many customers: {len(value)} sent, maximum is {MAX_BATCH_SIZE} per request."
+                )
+        return handler(value)
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "customers": [
+                    Customer.model_config["json_schema_extra"]["example"],
+                    _LOW_RISK_EXAMPLE,
+                ]
+            }
+        }
+    }
+
+
+class BatchPrediction(BaseModel):
+    count: int
+    risk_summary: dict[str, int]  # how many customers are Low / Medium / High
+    predictions: list[Prediction]  # same order as the request
